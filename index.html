@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QuizLive - Enfermedades Inculpables</title>
+    <title>QuizLive - Derecho Laboral Argentina</title>
     <link href="https://cdn.jsdelivr.net/npm/@fontsource/poppins@5.0.8/index.min.css" rel="stylesheet">
     <style>
         .app-message { position: fixed; top: 12px; left: 5%; width: 90%; max-height: 30vh; overflow: auto;
@@ -29,6 +29,7 @@
         @keyframes bounceIn { 0% { transform: scale(0); } 50% { transform: scale(1.1); } 100% { transform: scale(1); } }
         @keyframes timerPulse { 0%, 100% { box-shadow: 0 0 20px rgba(255, 255, 255, 0.3); } 50% { box-shadow: 0 0 40px rgba(255, 255, 255, 0.6); } }
         @keyframes confettiFall { to { top: 110vh; transform: rotate(720deg); } }
+        @keyframes pausePulse { 0%, 100% { box-shadow: 0 0 10px rgba(255, 165, 0, 0.5); } 50% { box-shadow: 0 0 30px rgba(255, 165, 0, 0.9); } }
 
         .logo {
             font-size: 2.5rem; font-weight: 800;
@@ -44,10 +45,13 @@
         }
         .btn:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(0,0,0,0.3); }
         .btn:active { transform: translateY(0); }
+        .btn:disabled { opacity: .45; cursor: not-allowed; }
         .btn-primary { background: linear-gradient(135deg, #6bcb77, #4d96ff); color: white; }
         .btn-secondary { background: linear-gradient(135deg, #ff6b6b, #ffd93d); color: #1a0533; }
         .btn-small { padding: 10px 20px; font-size: 0.85rem; }
         .btn-danger { background: rgba(255,107,107,0.3); color: #ff6b6b; border: 1px solid #ff6b6b; }
+        .btn-pause { background: rgba(255,165,0,0.3); color: #ffa500; border: 2px solid #ffa500; animation: pausePulse 2s infinite; }
+        .btn-pause.resumed { background: rgba(107,203,119,0.3); color: #6bcb77; border: 2px solid #6bcb77; animation: none; }
 
         .input-field {
             padding: 16px 24px; border: 3px solid rgba(255,255,255,0.3); border-radius: 12px;
@@ -82,6 +86,7 @@
             margin: 0 auto 20px; animation: timerPulse 1s infinite; border: 3px solid #ffd93d;
         }
         .timer-display.warning { border-color: #ff6b6b; color: #ff6b6b; animation: pulse 0.5s infinite; }
+        .timer-display.paused { border-color: #ffa500; color: #ffa500; animation: pausePulse 2s infinite; }
         .answers-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; width: 100%; max-width: 800px; margin: 0 auto; }
         .answer-card {
             padding: 20px; border-radius: 16px; font-size: 1rem; font-weight: 600; text-align: center;
@@ -210,7 +215,7 @@
 
     <div id="screen-main" class="screen active">
         <div class="logo">🎮 QuizLive</div>
-        <p class="subtitle">Enfermedades Inculpables - Derecho Laboral Argentina</p>
+        <p class="subtitle">Derecho Laboral Argentina - Juego Interactivo</p>
         <div class="firebase-status" id="firebase-status">⏳ Conectando a Firebase...</div>
         <button class="btn btn-primary" onclick="showScreen('screen-host-setup')">🖥️ Crear Partida (Profesor)</button>
         <button class="btn btn-secondary" onclick="showScreen('screen-join')">📱 Unirse como Alumno</button>
@@ -224,13 +229,9 @@
         </div>
         
         <div id="editor-preset">
-            <p class="subtitle">Selecciona un tema (5 preguntas cada uno)</p>
-            <div class="topic-selector">
-                <button class="topic-btn" onclick="loadTopic('tema1', this)">📋 Licencia y Plazos</button>
-                <button class="topic-btn" onclick="loadTopic('tema2', this)">📝 Avisos y Certificados</button>
-                <button class="topic-btn" onclick="loadTopic('tema3', this)">🏥 Reserva e Incapacidad</button>
-                <button class="topic-btn" onclick="loadTopic('tema4', this)">💰 Indemnizaciones</button>
-                <button class="topic-btn" onclick="loadTopic('todas', this)">🎲 Todas (20 preguntas)</button>
+            <p class="subtitle">Selecciona un tema</p>
+            <div class="topic-selector" id="topic-selector-container">
+                <!-- Los botones se generan automáticamente desde preguntas.js -->
             </div>
         </div>
 
@@ -284,7 +285,8 @@
                 <div class="question-text" id="host-question-text">Pregunta</div>
                 <div class="answers-grid" id="host-answers-grid"></div>
             </div>
-            <p style="color:rgba(255,255,255,0.5); margin-top:15px; font-size:0.9rem;" id="answer-status">Esperando respuestas...</p>
+            <p style="color:rgba(255,255,255,0.5); margin-top:15px; font-size:0.9rem;" id="answer-status">⏸️ Tiempo pausado. Lee la pregunta y presiona "Iniciar" cuando estés listo.</p>
+            <button id="pause-btn" class="btn btn-pause" onclick="togglePause()">▶️ Iniciar tiempo</button>
         </div>
     </div>
 
@@ -337,7 +339,7 @@
             <div class="question-text" id="player-question-text" style="font-size:1.1rem;">Pregunta</div>
             <div class="player-answer-grid" id="player-answer-grid"></div>
             <button id="confirm-answer-btn" class="btn btn-primary confirm-answer" type="button" onclick="confirmPlayerAnswer()" disabled>OK – Confirmar respuesta</button>
-            <p id="player-answer-status" role="status" aria-live="polite" style="text-align:center; margin:10px;">Elige una respuesta.</p>
+            <p id="player-answer-status" role="status" aria-live="polite" style="text-align:center; margin:10px;">⏸️ El profesor está leyendo la pregunta. Espera que inicie el tiempo...</p>
         </div>
     </div>
 
@@ -396,7 +398,8 @@
                 timerInterval: null, resultTimeout: null, answered: false, selectedAnswer: null,
                 scores: {}, gameStarted: false, status: 'waiting', game: null, busy: false,
                 ending: false, roundAnswers: {}, pendingResults: null, endRetryAt: 0,
-                stats: {}, roundPlayerIds: [], submitting: false
+                stats: {}, roundPlayerIds: [], submitting: false,
+                paused: true, pauseStartTime: null
             };
         }
         let gameState = newGameState();
@@ -475,7 +478,6 @@
         }
         initializeFirebase();
 
-        // Al volver al navegador, el reloj se calcula de nuevo desde la hora compartida.
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState !== 'visible') return;
             tickTimer();
@@ -484,15 +486,14 @@
             }
         });
 
+        // ==================== BANCO DE PREGUNTAS EXTERNO ====================
+        const allQuestions = window.QUIZ_QUESTIONS;
 
-        // ==================== 20 PREGUNTAS ORGANIZADAS ====================
-        // Banco de preguntas externo
-const allQuestions = window.QUIZ_QUESTIONS;
+        if (!allQuestions || Object.keys(allQuestions).length === 0) {
+            console.error("No se pudo cargar preguntas.js");
+            showMessage("Error: no se pudo cargar el banco de preguntas.");
+        }
 
-if (!allQuestions || Object.keys(allQuestions).length === 0) {
-    console.error("No se pudo cargar preguntas.js");
-    showMessage("Error: no se pudo cargar el banco de preguntas.");
-}
         // --- PERSISTENCIA DE PREGUNTAS ---
         function saveQuestionsToStorage() {
             const questions = collectCustomQuestions();
@@ -621,60 +622,88 @@ if (!allQuestions || Object.keys(allQuestions).length === 0) {
             }
         }
 
-        
-function loadTopic(topic, button) {
-    document.querySelectorAll('.topic-btn').forEach(b =>
-        b.classList.remove('selected')
-    );
+        function loadTopic(topic, button) {
+            document.querySelectorAll('.topic-btn').forEach(b => b.classList.remove('selected'));
+            if (button) button.classList.add('selected');
 
-    if (button) button.classList.add('selected');
+            if (topic === 'todas') {
+                gameState.questions = Object.values(allQuestions).flat();
+            } else {
+                gameState.questions = [...(allQuestions[topic] || [])];
+            }
 
-    if (topic === 'todas') {
-        gameState.questions = Object.values(allQuestions).flat();
-    } else {
-        gameState.questions = [...(allQuestions[topic] || [])];
-    }
+            gameState.questions = shuffleArray(gameState.questions);
+            alert(`✅ ${gameState.questions.length} preguntas cargadas y mezcladas aleatoriamente.`);
+        }
 
-    gameState.questions = shuffleArray(gameState.questions);
+        function actualizarBotonesTemas() {
+            const contenedor = document.getElementById('topic-selector-container');
+            if (!contenedor || !window.QUIZ_TOPICS) return;
 
-    alert(
-        `✅ ${gameState.questions.length} preguntas cargadas y mezcladas aleatoriamente.`
-    );
-}
+            contenedor.replaceChildren();
 
-// Genera los botones automáticamente desde preguntas.js.
-// Permite incorporar nuevos temas sin modificar index.html.
-function actualizarBotonesTemas() {
-    const contenedor = document.querySelector('.topic-selector');
-    if (!contenedor || !window.QUIZ_TOPICS) return;
+            Object.entries(window.QUIZ_TOPICS).forEach(([id, tema]) => {
+                const boton = document.createElement('button');
+                boton.className = 'topic-btn';
+                boton.textContent = `${tema.label} (${(allQuestions[id] || []).length} preguntas)`;
+                boton.onclick = () => loadTopic(id, boton);
+                contenedor.appendChild(boton);
+            });
 
-    contenedor.replaceChildren();
+            const todos = document.createElement('button');
+            todos.className = 'topic-btn';
+            const cantidad = Object.values(allQuestions).reduce((total, preguntas) => total + preguntas.length, 0);
+            todos.textContent = `🎲 Todas (${cantidad} preguntas)`;
+            todos.onclick = () => loadTopic('todas', todos);
+            contenedor.appendChild(todos);
+        }
 
-    Object.entries(window.QUIZ_TOPICS).forEach(([id, tema]) => {
-        const boton = document.createElement('button');
-        boton.className = 'topic-btn';
-        boton.textContent =
-            `${tema.label} (${(allQuestions[id] || []).length} preguntas)`;
+        actualizarBotonesTemas();
 
-        boton.onclick = () => loadTopic(id, boton);
-        contenedor.appendChild(boton);
-    });
+        // ==================== FUNCIONALIDAD DE PAUSA ====================
+        async function togglePause() {
+            if (!gameState.host || gameState.status !== 'playing') return;
+            
+            const btn = document.getElementById('pause-btn');
+            const timerDisplay = document.getElementById('timer-display');
+            const statusEl = document.getElementById('answer-status');
+            
+            if (gameState.paused) {
+                // DESPAUSAR: ajustar startTime restando el tiempo pausado
+                const pauseDuration = Date.now() - gameState.pauseStartTime;
+                const newStartTime = gameState.game.startTime + pauseDuration;
+                
+                gameState.paused = false;
+                gameState.game.startTime = newStartTime;
+                
+                await gameRef.update({
+                    paused: false,
+                    startTime: newStartTime
+                });
+                
+                btn.innerHTML = '⏸️ Pausar tiempo';
+                btn.classList.remove('resumed');
+                timerDisplay.classList.remove('paused');
+                statusEl.textContent = '⏱️ ¡Tiempo corriendo! Elige tu respuesta.';
+                
+            } else {
+                // PAUSAR: guardar momento de la pausa
+                gameState.paused = true;
+                gameState.pauseStartTime = Date.now();
+                
+                await gameRef.update({
+                    paused: true,
+                    pauseStartTime: gameState.pauseStartTime
+                });
+                
+                btn.innerHTML = '▶️ Iniciar tiempo';
+                btn.classList.add('resumed');
+                timerDisplay.classList.add('paused');
+                statusEl.textContent = '⏸️ Tiempo pausado. Lee la pregunta y presiona "Iniciar" cuando estés listo.';
+            }
+        }
 
-    const todos = document.createElement('button');
-    todos.className = 'topic-btn';
-
-    const cantidad = Object.values(allQuestions)
-        .reduce((total, preguntas) => total + preguntas.length, 0);
-
-    todos.textContent = `🎲 Todas (${cantidad} preguntas)`;
-    todos.onclick = () => loadTopic('todas', todos);
-
-    contenedor.appendChild(todos);
-}
-
-actualizarBotonesTemas();
-
-        // Cada ronda publica pregunta, opciones y reloj en una sola escritura.
+        // ==================== LÓGICA DEL JUEGO ====================
         async function startGame() {
             if (!checkConnection()) return;
             if (gameState.busy) return;
@@ -691,7 +720,6 @@ actualizarBotonesTemas();
             gameState.busy = true;
             clearMessage();
             try {
-                // Reserva el código para no sobrescribir una sala existente.
                 for (let attempt = 0; attempt < 5; attempt++) {
                     const code = generateRoomCode();
                     const candidate = db.ref('rooms/' + code);
@@ -769,7 +797,6 @@ actualizarBotonesTemas();
                     name, joinedAt: firebase.database.ServerValue.TIMESTAMP, score: 0
                 });
 
-                // Primero la espera; después el listener puede abrir la pregunta actual.
                 document.getElementById('player-welcome').textContent = `¡Hola, ${name}! 🎉`;
                 showScreen('screen-player-waiting');
                 clearMessage();
@@ -795,7 +822,7 @@ actualizarBotonesTemas();
                 if (!data.question || typeof data.question.question !== 'string' ||
                     !Array.isArray(data.question.answers) || data.question.answers.length !== 4 ||
                     !Number.isFinite(data.startTime) || data.duration !== QUESTION_DURATION || !data.questionId) {
-                    showMessage('La pregunta está incompleta. El profesor debe crear una nueva sala con el archivo corregido.');
+                    showMessage('La pregunta está incompleta. El profesor debe crear una nueva sala.');
                     return;
                 }
                 const isNew = gameState.activeQuestionId !== data.questionId;
@@ -803,6 +830,13 @@ actualizarBotonesTemas();
                 gameState.status = 'playing';
                 gameState.currentQuestion = data.currentQuestion;
                 gameState.gameStarted = true;
+                
+                const wasPaused = gameState.paused;
+                gameState.paused = Boolean(data.paused);
+                if (gameState.paused) {
+                    gameState.pauseStartTime = data.pauseStartTime || Date.now();
+                }
+                
                 if (isNew) {
                     gameState.activeQuestionId = data.questionId;
                     gameState.answered = false;
@@ -814,6 +848,16 @@ actualizarBotonesTemas();
                     showQuestion();
                 } else {
                     tickTimer();
+                }
+                
+                // Sincronizar estado de pausa en el alumno
+                const statusEl = document.getElementById('player-answer-status');
+                const confirmBtn = document.getElementById('confirm-answer-btn');
+                if (gameState.paused && !wasPaused) {
+                    statusEl.textContent = '⏸️ El profesor está leyendo la pregunta. Espera que inicie el tiempo...';
+                    confirmBtn.disabled = true;
+                } else if (!gameState.paused && wasPaused) {
+                    statusEl.textContent = '⏱️ ¡El tiempo comenzó! Elige una respuesta y confirma con OK.';
                 }
             } else if (data.status === 'results') {
                 gameState.status = 'results';
@@ -855,8 +899,9 @@ actualizarBotonesTemas();
                     status: 'playing', questionId: 'q_' + index, currentQuestion: index,
                     totalQuestions: gameState.questions.length, duration: QUESTION_DURATION,
                     startTime: firebase.database.ServerValue.TIMESTAMP,
-                    // La respuesta correcta se publica al terminar, no en la pregunta.
-                    question: { question: q.question, answers: q.answers }
+                    question: { question: q.question, answers: q.answers },
+                    paused: true,
+                    pauseStartTime: firebase.database.ServerValue.TIMESTAMP
                 };
                 await roomRef.update({ status: 'playing', currentQuestion: index, game: data });
                 const snapshot = await gameRef.once('value');
@@ -870,6 +915,8 @@ actualizarBotonesTemas();
                 gameState.pendingResults = null;
                 gameState.ending = false;
                 gameState.endRetryAt = 0;
+                gameState.paused = true;
+                gameState.pauseStartTime = Date.now();
                 clearMessage();
                 answersRef = roomRef.child('answers/' + data.questionId);
                 showQuestion();
@@ -913,21 +960,43 @@ actualizarBotonesTemas();
                 }
                 grid.appendChild(card);
             });
-            document.getElementById(host ? 'answer-status' : 'player-answer-status').textContent = host ?
-                'Esperando respuestas...' : 'Elige una respuesta.';
+            
             if (!host) {
                 const confirm = document.getElementById('confirm-answer-btn');
-                confirm.disabled = gameState.answered || gameState.submitting || gameState.selectedAnswer === null || remainingSeconds() <= 0;
-                confirm.style.display = gameState.answered ? 'none' : '';
-                document.querySelectorAll('.player-answer-btn').forEach((button, index) =>
-                    button.classList.toggle('selected', index === gameState.selectedAnswer));
-            }
-            if (!host && gameState.answered) {
-                document.querySelectorAll('.player-answer-btn').forEach((button, index) => {
-                    button.disabled = true;
-                    button.classList.toggle('selected', index === gameState.selectedAnswer);
-                });
-                document.getElementById('player-answer-status').textContent = 'Respuesta seleccionada. Esperando resultados...';
+                const statusEl = document.getElementById('player-answer-status');
+                
+                if (gameState.paused) {
+                    confirm.disabled = true;
+                    document.querySelectorAll('.player-answer-btn').forEach(button => {
+                        button.disabled = true;
+                        button.classList.remove('selected');
+                    });
+                    statusEl.textContent = '⏸️ El profesor está leyendo la pregunta. Espera que inicie el tiempo...';
+                } else {
+                    confirm.disabled = gameState.answered || gameState.submitting || gameState.selectedAnswer === null || remainingSeconds() <= 0;
+                    document.querySelectorAll('.player-answer-btn').forEach((button, index) =>
+                        button.classList.toggle('selected', index === gameState.selectedAnswer));
+                    if (gameState.answered) {
+                        statusEl.textContent = 'Respuesta confirmada. Esperando resultados...';
+                    } else {
+                        statusEl.textContent = 'Elige una respuesta y confirma con OK.';
+                    }
+                }
+            } else {
+                const btn = document.getElementById('pause-btn');
+                const statusEl = document.getElementById('answer-status');
+                const timerDisplay = document.getElementById('timer-display');
+                if (gameState.paused) {
+                    btn.innerHTML = '▶️ Iniciar tiempo';
+                    btn.classList.add('resumed');
+                    timerDisplay.classList.add('paused');
+                    statusEl.textContent = '⏸️ Tiempo pausado. Lee la pregunta y presiona "Iniciar" cuando estés listo.';
+                } else {
+                    btn.innerHTML = '⏸️ Pausar tiempo';
+                    btn.classList.remove('resumed');
+                    timerDisplay.classList.remove('paused');
+                    statusEl.textContent = '⏱️ Tiempo corriendo...';
+                }
             }
             updatePlayerCount();
             startTimer();
@@ -947,10 +1016,19 @@ actualizarBotonesTemas();
 
         function tickTimer() {
             if (gameState.status !== 'playing' || !gameState.game) return;
+            
+            if (gameState.paused) {
+                const timer = document.getElementById(gameState.host ? 'timer-display' : 'player-timer');
+                timer.textContent = gameState.timeLeft;
+                timer.classList.add('paused');
+                return;
+            }
+            
             gameState.timeLeft = remainingSeconds();
             const timer = document.getElementById(gameState.host ? 'timer-display' : 'player-timer');
             timer.textContent = gameState.timeLeft;
             timer.classList.toggle('warning', gameState.timeLeft <= 5);
+            timer.classList.remove('paused');
             if (gameState.timeLeft > 0) return;
             if (gameState.host) {
                 if (!gameState.ending && serverNow() >= gameState.endRetryAt) void endQuestion();
@@ -964,7 +1042,7 @@ actualizarBotonesTemas();
 
         function selectPlayerAnswer(answerIndex) {
             if (gameState.host || gameState.status !== 'playing' || gameState.answered ||
-                gameState.submitting || remainingSeconds() <= 0) return;
+                gameState.submitting || gameState.paused || remainingSeconds() <= 0) return;
             gameState.selectedAnswer = answerIndex;
             document.querySelectorAll('.player-answer-btn').forEach((button, index) =>
                 button.classList.toggle('selected', index === answerIndex));
@@ -976,7 +1054,7 @@ actualizarBotonesTemas();
         async function confirmPlayerAnswer() {
             const answerIndex = gameState.selectedAnswer;
             if (gameState.host || gameState.status !== 'playing' || gameState.answered ||
-                gameState.submitting || remainingSeconds() <= 0 ||
+                gameState.submitting || gameState.paused || remainingSeconds() <= 0 ||
                 !Number.isInteger(answerIndex) || answerIndex < 0 || answerIndex > 3) return;
             if (!checkConnection()) return;
             const questionId = gameState.activeQuestionId;
@@ -985,7 +1063,6 @@ actualizarBotonesTemas();
             document.querySelectorAll('.player-answer-btn').forEach(button => button.disabled = true);
             document.getElementById('player-answer-status').textContent = 'Enviando respuesta...';
             try {
-                // Mantener la transacción original: una respuesta por jugador y ronda.
                 const submission = await roomRef.child(`answers/${questionId}/${gameState.playerId}`).transaction(current =>
                     current === null ? {
                         playerId: gameState.playerId, questionId, answerIndex,
@@ -1004,8 +1081,8 @@ actualizarBotonesTemas();
             } catch (error) {
                 if (gameState.activeQuestionId !== questionId || gameState.status !== 'playing') return;
                 document.querySelectorAll('.player-answer-btn').forEach(button =>
-                    button.disabled = remainingSeconds() <= 0);
-                document.getElementById('confirm-answer-btn').disabled = remainingSeconds() <= 0;
+                    button.disabled = remainingSeconds() <= 0 || gameState.paused);
+                document.getElementById('confirm-answer-btn').disabled = remainingSeconds() <= 0 || gameState.paused;
                 document.getElementById('player-answer-status').textContent =
                     'No se pudo enviar. Podés volver a confirmar si queda tiempo.';
                 showDatabaseError(error);
@@ -1035,8 +1112,6 @@ actualizarBotonesTemas();
             const received = expected.filter(id => gameState.roundAnswers[id]).length;
             document.getElementById('answer-status').textContent =
                 `${received} de ${expected.length} respondieron.`;
-            // Solo el profesor cierra la ronda; la pregunta y su reloj compartido
-            // siguen publicándose exactamente como antes.
             if (expected.length > 0 && received === expected.length && !gameState.ending) {
                 void endQuestion();
             }
@@ -1127,6 +1202,7 @@ actualizarBotonesTemas();
 
         function renderStatistics(elementId, ranking, summary) {
             const root = document.getElementById(elementId);
+            if (!root) return;
             root.replaceChildren();
             const total = ranking.length;
             const correct = ranking.reduce((sum, p) => sum + (p.correct || 0), 0);
@@ -1214,7 +1290,6 @@ actualizarBotonesTemas();
                 renderStatistics('host-final-stats', ranking, {});
                 showScreen('screen-host-final');
                 if (ranking.length) launchConfetti();
-                // Se captura esta sala para no borrar una partida posterior.
                 const finishedRoom = roomRef;
                 setTimeout(() => finishedRoom.remove().catch(console.error), 300000);
             } catch (error) {
@@ -1288,8 +1363,6 @@ actualizarBotonesTemas();
             }
         }
 
-
-
         function launchConfetti() {
             const container = document.getElementById('confetti-container');
             const colors = ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff', '#e74c3c', '#9b59b6'];
@@ -1309,8 +1382,6 @@ actualizarBotonesTemas();
             }
         }
 
-
-
         function shuffleArray(array) {
             const arr = [...array];
             for (let i = arr.length - 1; i > 0; i--) {
@@ -1319,6 +1390,7 @@ actualizarBotonesTemas();
             }
             return arr;
         }
+        
         const roomFromLink = new URLSearchParams(window.location.search).get('room');
         if (roomFromLink && /^[A-Z0-9]{5}$/i.test(roomFromLink)) {
             document.getElementById('join-code-input').value = roomFromLink.toUpperCase();
